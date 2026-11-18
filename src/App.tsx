@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import './App.css'
+import { setBackgroundMusicPaused, startBackgroundMusic, stopBackgroundMusic } from './audio/gameAudio'
 import AdventureMap from './components/AdventureMap'
 import AdventureScene from './components/AdventureScene'
 import BottomNavigation, { type NavigationItem } from './components/BottomNavigation'
@@ -8,7 +9,7 @@ import LevelGame from './components/LevelGame'
 import LevelIntro from './components/LevelIntro'
 import OtherScreens from './components/OtherScreens'
 
-type SavedProgress = { unlockedLevel: number; completedLevels: number[]; stars: number }
+type SavedProgress = { unlockedLevel: number; completedLevels: number[]; levelStars: Record<number, number>; stars: number }
 const progressKey = 'petualangan-bangun-datar-progress'
 
 function readProgress(): SavedProgress {
@@ -16,16 +17,22 @@ function readProgress(): SavedProgress {
     const saved = JSON.parse(localStorage.getItem(progressKey) ?? 'null') as Partial<SavedProgress> | null
     if (saved && Array.isArray(saved.completedLevels)) {
       const completedLevels = [...new Set(saved.completedLevels.filter((level) => Number.isInteger(level) && level >= 1 && level <= 30))]
+      const levelStars: Record<number, number> = {}
+      completedLevels.forEach((level) => {
+        const rating = Number(saved.levelStars?.[level])
+        levelStars[level] = Number.isInteger(rating) && rating >= 1 && rating <= 3 ? rating : 1
+      })
       return {
         unlockedLevel: Math.min(30, Math.max(1, Number(saved.unlockedLevel) || 1)),
         completedLevels,
-        stars: Math.max(0, Number(saved.stars) || completedLevels.length),
+        levelStars,
+        stars: Object.values(levelStars).reduce((total, rating) => total + rating, 0),
       }
     }
   } catch {
     // Mulai dari progres baru jika data tersimpan tidak dapat dibaca.
   }
-  return { unlockedLevel: 1, completedLevels: [], stars: 0 }
+  return { unlockedLevel: 1, completedLevels: [], levelStars: {}, stars: 0 }
 }
 
 function App() {
@@ -40,19 +47,28 @@ function App() {
       setNotice(`Selesaikan level ${progress.unlockedLevel} terlebih dahulu untuk membuka level ${level}.`)
       return
     }
+    startBackgroundMusic(level)
     setNotice('')
     setGameStarted(false)
     setSelectedLevel(level)
   }
 
-  function finishLevel(level: number) {
-    const alreadyCompleted = progress.completedLevels.includes(level)
+  function finishLevel(level: number, earnedStars: number) {
+    stopBackgroundMusic()
+    const bestStars = Math.max(progress.levelStars[level] ?? 0, earnedStars)
     setProgress((current) => {
-      if (current.completedLevels.includes(level)) return current
+      const completedLevels = current.completedLevels.includes(level)
+        ? current.completedLevels
+        : [...current.completedLevels, level].sort((a, b) => a - b)
+      const levelStars = {
+        ...current.levelStars,
+        [level]: Math.max(current.levelStars[level] ?? 0, earnedStars),
+      }
       const next: SavedProgress = {
-        completedLevels: [...current.completedLevels, level].sort((a, b) => a - b),
+        completedLevels,
         unlockedLevel: Math.min(30, Math.max(current.unlockedLevel, level + 1)),
-        stars: current.stars + 1,
+        levelStars,
+        stars: Object.values(levelStars).reduce((total, rating) => total + rating, 0),
       }
       try { localStorage.setItem(progressKey, JSON.stringify(next)) } catch { /* Progres tetap aktif selama aplikasi terbuka. */ }
       return next
@@ -60,7 +76,7 @@ function App() {
     setSelectedLevel(null)
     setGameStarted(false)
     setActiveTab('Peta')
-    setNotice(alreadyCompleted ? `Level ${level} selesai!` : `Hebat! Level ${level} selesai dan 1 bintang didapat.`)
+    setNotice(`Level ${level} selesai! Rekor terbaik: ${bestStars} bintang.`)
   }
 
   const isPlaying = selectedLevel !== null
@@ -76,15 +92,15 @@ function App() {
             <LevelGame
               level={selectedLevel}
               completed={progress.completedLevels.includes(selectedLevel)}
-              onBack={() => setGameStarted(false)}
+              onBack={() => { setBackgroundMusicPaused(false); setGameStarted(false) }}
               onComplete={finishLevel}
             />
           ) : (
             <LevelIntro
               level={selectedLevel}
               completed={progress.completedLevels.includes(selectedLevel)}
-              onBack={() => setSelectedLevel(null)}
-              onStart={() => setGameStarted(true)}
+              onBack={() => { stopBackgroundMusic(); setSelectedLevel(null) }}
+              onStart={() => { startBackgroundMusic(selectedLevel); setGameStarted(true) }}
             />
           )}
         </>
@@ -95,6 +111,7 @@ function App() {
             notice={notice}
             unlockedLevel={progress.unlockedLevel}
             completedLevels={progress.completedLevels}
+            levelStars={progress.levelStars}
             onBack={() => { setNotice(''); setActiveTab('Beranda') }}
             onSelectLevel={chooseLevel}
             onShowMission={() => setNotice(`Misi harian: selesaikan 3 level dengan nilai sempurna. Progres ${missionProgress}/3.`)}

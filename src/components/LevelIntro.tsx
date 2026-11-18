@@ -43,7 +43,7 @@ function LevelIntro({ level, completed, onBack, onStart }: LevelIntroProps) {
 
       <article className="level-intro__card">
         <h1>Tujuan:</h1>
-        <p className="level-intro__goal">{world.goal}</p>
+        <p className="level-intro__goal">{world.goal} Ambil koin di 5 pulau, lalu capai bendera untuk membuka soal.</p>
       </article>
 
       <div className="level-intro__stars" aria-label={completed ? 'Level pernah diselesaikan' : 'Tiga bintang tersedia'}>

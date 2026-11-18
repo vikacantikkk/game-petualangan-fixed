@@ -5,6 +5,7 @@ type AdventureMapProps = {
   notice: string
   unlockedLevel: number
   completedLevels: number[]
+  levelStars: Record<number, number>
   onBack: () => void
   onSelectLevel: (level: number) => void
   onShowMission: () => void
@@ -29,7 +30,7 @@ const levels: MapLevel[] = [
   { level: 28, x: 41.8, y: 92.2 }, { level: 29, x: 50.8, y: 92.2 }, { level: 30, x: 60.4, y: 92.2 },
 ]
 
-function AdventureMap({ notice, unlockedLevel, completedLevels, onBack, onSelectLevel, onShowMission, onShowCollection, onDismissNotice }: AdventureMapProps) {
+function AdventureMap({ notice, unlockedLevel, completedLevels, levelStars, onBack, onSelectLevel, onShowMission, onShowCollection, onDismissNotice }: AdventureMapProps) {
   useEffect(() => {
     if (!notice) return
     const timeout = window.setTimeout(onDismissNotice, 3200)
@@ -47,18 +48,26 @@ function AdventureMap({ notice, unlockedLevel, completedLevels, onBack, onSelect
         <button className="adventure-map__collection-link" onClick={onShowCollection} type="button" aria-label="Lihat koleksi bintang" />
         {levels.map(({ level, x, y }) => {
           const completed = completedLevels.includes(level)
+          const earnedStars = levelStars[level] ?? (completed ? 1 : 0)
           const locked = level > unlockedLevel
           const current = level === unlockedLevel
           return (
             <button
-              aria-label={`Level ${level}${completed ? ', selesai' : locked ? ', terkunci' : ', terbuka'}`}
+              aria-label={`Level ${level}${completed ? `, selesai, ${earnedStars} bintang` : locked ? ', terkunci' : ', terbuka'}`}
               className={`adventure-map__hotspot${locked ? ' is-locked' : ''}${completed ? ' is-completed' : ''}${current ? ' is-current' : ''}`}
               key={level}
               onClick={() => onSelectLevel(level)}
               style={{ left: `${x}%`, top: `${y}%` }}
               type="button"
             >
-              <span className="adventure-map__badge">{completed || (current && level === 1) ? <span aria-hidden="true">★</span> : level}</span>
+              <span className="adventure-map__badge">{level}</span>
+              {completed && (
+                <span className="adventure-map__rating" aria-hidden="true">
+                  {Array.from({ length: 3 }, (_, index) => (
+                    <span className={index < earnedStars ? 'is-earned' : 'is-empty'} key={index}>{index < earnedStars ? '★' : '☆'}</span>
+                  ))}
+                </span>
+              )}
             </button>
           )
         })}
